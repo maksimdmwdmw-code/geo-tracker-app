@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Geo Room Tracker</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <style>
+        #map { height: 500px; width: 100%; }
+        .controls { margin-bottom: 10px; }
+    </style>#map { 
+    height: 500px; /* Або 100vh для повного екрану */
+    width: 100%; 
+}
+</head>node server.js
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<body>
+    <div class="controls">
+        <input type="text" id="roomInput" placeholder="ID кімнати">
+        <input type="text" id="nameInput" placeholder="Ваше ім'я">
+        <button onclick="joinRoom()">Приєднатися</button>
+    </div>
+    <div id="map"></div>
+
+    <script src="/socket.io/socket.io.js"></script>
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script>
+        const socket = io();
+        const map = L.map('map').setView([50.45, 30.52], 13); // Центр - Київ
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(map);
+
+        let roomId = '';
+        const markers = {};
+
+        function joinRoom() {
+            roomId = document.getElementById('roomInput').value;
+            const name = document.getElementById('nameInput').value;
+            if (!roomId || !name) return alert("Введіть дані");
+
+            socket.emit('join-room', roomId, name);
+            startTracking();
+        }
+
+        function startTracking() {
+            if (navigator.geolocation) {
+                // Відстежуємо позицію в реальному часі
+                navigator.geolocation.watchPosition((position) => {
+                    const { latitude, longitude } = position.coords;
+                    socket.emit('send-location', { roomId, lat: latitude, lng: longitude });
+                }, (err) => console.error(err), {
+                    enableHighAccuracy: true
+                });
+            }
+        }
+
+        socket.on('update-location', (data) => {
+            if (markers[data.id]) {
+                markers[data.id].setLatLng([data.lat, data.lng]);
+            } else {
+                markers[data.id] = L.marker([data.lat, data.lng])
+                    .addTo(map)
+                    .bindPopup(data.userName)
+                    .openPopup();
+            }
+        });
+
+        socket.on('user-disconnected', (id) => {
+            if (markers[id]) {
+                map.removeLayer(markers[id]);
+                delete markers[id];
+            }
+        });
+    </script>
+</body>
+</html>
